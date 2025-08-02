@@ -70,10 +70,10 @@ app/
 
 ## 💡 Tips
 
-- Data is stored locally on your device
-- You can create custom categories for your expenses
-- The app works offline
-- Dark mode is available for comfortable viewing
+- Data is stored locally on your device.
+- You can create custom categories for your expenses.
+- The app works offline.
+- Dark mode is available for comfortable viewing.
 
 ---
 
