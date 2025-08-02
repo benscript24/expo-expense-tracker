@@ -1,7 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { BarChart } from 'react-native-chart-kit';
+import { VictoryAxis, VictoryBar, VictoryChart, VictoryTheme } from 'victory-native';
 import { useExpenses } from '../context/ExpenseContext';
 import { useTheme } from '../context/ThemeContext';
 
@@ -18,7 +18,7 @@ const ExpenseSummary = () => {
   const { getTotalExpenses, getExpensesByCategory, categories } = useExpenses();
   const { theme } = useTheme();
   const [selectedPeriod, setSelectedPeriod] = useState('month');
-  const [chartData, setChartData] = useState(null);
+  const [chartData, setChartData] = useState([]);
 
   const periods = [
     { id: 'day', label: 'Today' },
@@ -33,37 +33,31 @@ const ExpenseSummary = () => {
   }, [selectedPeriod]);
 
   const prepareChartData = () => {
-    const expensesByCategory = getExpensesByCategory(selectedPeriod);
-    const categoryData = [];
-    const categoryColors = [];
-    const categoryLabels = [];
+    try {
+      const expensesByCategory = getExpensesByCategory(selectedPeriod);
+      const categoryData = [];
 
-    const sortedCategories = Object.keys(expensesByCategory)
-      .map(catId => ({
-        id: catId,
-        amount: expensesByCategory[catId],
-        category: categories.find(c => c.id === catId) || { name: 'Unknown', color: theme.subText }
-      }))
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, 5);
+      const sortedCategories = Object.keys(expensesByCategory)
+        .map(catId => ({
+          id: catId,
+          amount: expensesByCategory[catId],
+          category: categories.find(c => c.id === catId) || { name: 'Unknown', color: theme.subText }
+        }))
+        .sort((a, b) => b.amount - a.amount)
+        .slice(0, 5);
 
-    sortedCategories.forEach(item => {
-      categoryData.push(item.amount);
-      categoryColors.push(item.category.color);
-      categoryLabels.push(item.category.name);
-    });
+      const chartDataArray = sortedCategories.map((item, index) => ({
+        x: index + 1,
+        y: item.amount,
+        label: item.category.name,
+        fill: item.category.color
+      }));
 
-    setChartData({
-      labels: categoryLabels,
-      datasets: [
-        {
-          data: categoryData.length > 0 ? categoryData : [0],
-          colors: categoryColors.length > 0
-            ? categoryColors.map(color => () => color)
-            : [() => theme.subText]
-        }
-      ]
-    });
+      setChartData(chartDataArray);
+    } catch (error) {
+      console.error('Error preparing chart data:', error);
+      setChartData([]);
+    }
   };
 
   const formatCurrency = (amount) => {
@@ -112,34 +106,62 @@ const ExpenseSummary = () => {
         ))}
       </ScrollView>
 
-      {chartData && chartData.datasets[0].data.some(value => value > 0) ? (
+      {chartData.length > 0 ? (
         <View style={[styles.chartContainer, { backgroundColor: theme.card }]}>
           <Text style={[styles.chartTitle, { fontSize: getFontSize(18), color: theme.text }]}>Top Categories</Text>
-          <BarChart
-            data={chartData}
+          <VictoryChart
+            theme={VictoryTheme.material}
+            domainPadding={20}
             width={chartWidth}
             height={chartHeight}
-            yAxisLabel="₱"
-            chartConfig={{
-              backgroundColor: theme.card,
-              backgroundGradientFrom: theme.card,
-              backgroundGradientTo: theme.card,
-              decimalPlaces: 0,
-              color: (opacity = 1) => `rgba(${theme.name === 'dark' ? '140, 130, 255' : '108, 92, 231'}, ${opacity})`,
-              labelColor: (opacity = 1) => `rgba(${theme.name === 'dark' ? '255, 255, 255' : '0, 0, 0'}, ${opacity})`,
-              style: {
-                borderRadius: 16,
-              },
-              barPercentage: 0.7,
-              propsForLabels: {
-                fontSize: getFontSize(10),
+          >
+            <VictoryAxis
+              tickFormat={(x) => chartData[x - 1]?.label}
+              style={{
+                tickLabels: {
+                  fontSize: getFontSize(10),
+                  fill: theme.subText,
+                },
+                axis: {
+                  stroke: theme.border,
+                },
+              }}
+            />
+            <VictoryAxis
+              dependentAxis
+              tickFormat={(x) => `₱${x}`}
+              style={{
+                tickLabels: {
+                  fontSize: getFontSize(10),
+                  fill: theme.subText,
+                },
+                axis: {
+                  stroke: theme.border,
+                },
+              }}
+            />
+            <VictoryBar
+              data={chartData}
+              x="x"
+              y="y"
+              labels={({ datum }) => `₱${datum.y}`}
+              labelComponent={
+                <VictoryBar
+                  style={{
+                    labels: {
+                      fontSize: getFontSize(10),
+                      fill: theme.text,
+                    },
+                  }}
+                />
               }
-            }}
-            style={styles.chart}
-            showValuesOnTopOfBars={true}
-            fromZero={true}
-            withInnerLines={false}
-          />
+              style={{
+                data: {
+                  fill: ({ datum }) => datum.fill,
+                },
+              }}
+            />
+          </VictoryChart>
         </View>
       ) : (
         <View style={[styles.noDataContainer, { backgroundColor: theme.card }]}>
