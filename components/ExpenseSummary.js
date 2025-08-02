@@ -1,7 +1,6 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { VictoryAxis, VictoryBar, VictoryChart, VictoryTheme } from 'victory-native';
 import { useExpenses } from '../context/ExpenseContext';
 import { useTheme } from '../context/ThemeContext';
 
@@ -14,8 +13,51 @@ const getFontSize = (baseSize) => {
   return Math.max(baseSize * scaleFactor, baseSize * 0.8);
 };
 
+const CustomBarChart = ({ data, theme, getFontSize }) => {
+  if (data.length === 0) {
+    return null;
+  }
+
+  const maxAmount = Math.max(...data.map(item => item.amount));
+
+  return (
+    <View style={styles.chartContainer}>
+      {data.map((item, index) => {
+        const barWidth = maxAmount > 0 ? (item.amount / maxAmount) * 100 : 0;
+        
+        return (
+          <View key={item.id} style={styles.barRow}>
+            <View style={styles.barInfo}>
+              <View style={[styles.categoryDot, { backgroundColor: item.color }]} />
+              <Text style={[styles.categoryLabel, { fontSize: getFontSize(12), color: theme.text }]} numberOfLines={1}>
+                {item.name}
+              </Text>
+            </View>
+            
+            <View style={styles.barContainer}>
+              <View
+                style={[
+                  styles.bar,
+                  {
+                    backgroundColor: item.color,
+                    width: `${barWidth}%`,
+                  },
+                ]}
+              />
+            </View>
+            
+            <Text style={[styles.amountLabel, { fontSize: getFontSize(12), color: theme.primary, fontWeight: '600' }]}>
+              ₱{item.amount.toFixed(2)}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+};
+
 const ExpenseSummary = () => {
-  const { getTotalExpenses, getExpensesByCategory, categories } = useExpenses();
+  const { getTotalExpenses, getExpensesByCategory, categories, expenses } = useExpenses();
   const { theme } = useTheme();
   const [selectedPeriod, setSelectedPeriod] = useState('month');
   const [chartData, setChartData] = useState([]);
@@ -29,14 +71,18 @@ const ExpenseSummary = () => {
   ];
 
   useEffect(() => {
+    console.log('ExpenseSummary: Expenses changed, updating chart data');
     prepareChartData();
-  }, [selectedPeriod]);
+  }, [selectedPeriod, expenses]); // Added expenses as dependency
 
   const prepareChartData = () => {
     try {
+      console.log('ExpenseSummary: Preparing chart data for period:', selectedPeriod);
+      console.log('ExpenseSummary: Total expenses:', expenses.length);
+      
       const expensesByCategory = getExpensesByCategory(selectedPeriod);
-      const categoryData = [];
-
+      console.log('ExpenseSummary: Expenses by category:', expensesByCategory);
+      
       const sortedCategories = Object.keys(expensesByCategory)
         .map(catId => ({
           id: catId,
@@ -46,14 +92,22 @@ const ExpenseSummary = () => {
         .sort((a, b) => b.amount - a.amount)
         .slice(0, 5);
 
-      const chartDataArray = sortedCategories.map((item, index) => ({
-        x: index + 1,
-        y: item.amount,
-        label: item.category.name,
-        fill: item.category.color
-      }));
+      console.log('ExpenseSummary: Sorted categories:', sortedCategories);
 
-      setChartData(chartDataArray);
+      if (sortedCategories.length > 0) {
+        const chartDataArray = sortedCategories.map(item => ({
+          id: item.id,
+          name: item.category.name,
+          amount: item.amount,
+          color: item.category.color,
+        }));
+
+        setChartData(chartDataArray);
+        console.log('ExpenseSummary: Chart data updated:', chartDataArray);
+      } else {
+        setChartData([]);
+        console.log('ExpenseSummary: No chart data available');
+      }
     } catch (error) {
       console.error('Error preparing chart data:', error);
       setChartData([]);
@@ -64,8 +118,8 @@ const ExpenseSummary = () => {
     return '₱' + parseFloat(amount).toFixed(2);
   };
 
-  const chartWidth = screenWidth - 40;
-  const chartHeight = Math.min(220, screenHeight * 0.25);
+  const totalExpenses = getTotalExpenses(selectedPeriod);
+  console.log('ExpenseSummary: Total expenses for', selectedPeriod, ':', totalExpenses);
 
   return (
     <View style={styles.container}>
@@ -75,7 +129,7 @@ const ExpenseSummary = () => {
           <Text style={[styles.cardTitle, { fontSize: getFontSize(16), color: theme.subText }]}>Total Balance</Text>
         </View>
         <Text style={[styles.totalAmount, { fontSize: getFontSize(32), color: theme.text }]}>
-          {formatCurrency(getTotalExpenses(selectedPeriod))}
+          {formatCurrency(totalExpenses)}
         </Text>
       </View>
 
@@ -107,61 +161,13 @@ const ExpenseSummary = () => {
       </ScrollView>
 
       {chartData.length > 0 ? (
-        <View style={[styles.chartContainer, { backgroundColor: theme.card }]}>
+        <View style={[styles.chartCard, { backgroundColor: theme.card }]}>
           <Text style={[styles.chartTitle, { fontSize: getFontSize(18), color: theme.text }]}>Top Categories</Text>
-          <VictoryChart
-            theme={VictoryTheme.material}
-            domainPadding={20}
-            width={chartWidth}
-            height={chartHeight}
-          >
-            <VictoryAxis
-              tickFormat={(x) => chartData[x - 1]?.label}
-              style={{
-                tickLabels: {
-                  fontSize: getFontSize(10),
-                  fill: theme.subText,
-                },
-                axis: {
-                  stroke: theme.border,
-                },
-              }}
-            />
-            <VictoryAxis
-              dependentAxis
-              tickFormat={(x) => `₱${x}`}
-              style={{
-                tickLabels: {
-                  fontSize: getFontSize(10),
-                  fill: theme.subText,
-                },
-                axis: {
-                  stroke: theme.border,
-                },
-              }}
-            />
-            <VictoryBar
-              data={chartData}
-              x="x"
-              y="y"
-              labels={({ datum }) => `₱${datum.y}`}
-              labelComponent={
-                <VictoryBar
-                  style={{
-                    labels: {
-                      fontSize: getFontSize(10),
-                      fill: theme.text,
-                    },
-                  }}
-                />
-              }
-              style={{
-                data: {
-                  fill: ({ datum }) => datum.fill,
-                },
-              }}
-            />
-          </VictoryChart>
+          <CustomBarChart 
+            data={chartData} 
+            theme={theme} 
+            getFontSize={getFontSize}
+          />
         </View>
       ) : (
         <View style={[styles.noDataContainer, { backgroundColor: theme.card }]}>
@@ -227,7 +233,7 @@ const styles = StyleSheet.create({
   },
   periodButtonText: {
   },
-  chartContainer: {
+  chartCard: {
     borderRadius: 20,
     padding: '4%',
     marginTop: 8,
@@ -244,9 +250,44 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginBottom: 16,
   },
-  chart: {
-    marginVertical: 8,
-    borderRadius: 16,
+  chartContainer: {
+    marginTop: 8,
+  },
+  barRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: 6,
+    paddingVertical: 4,
+  },
+  barInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '35%',
+  },
+  categoryDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: 8,
+  },
+  categoryLabel: {
+    flex: 1,
+  },
+  barContainer: {
+    flex: 1,
+    height: 20,
+    backgroundColor: '#F0F0F0',
+    borderRadius: 10,
+    marginHorizontal: 12,
+    overflow: 'hidden',
+  },
+  bar: {
+    height: '100%',
+    borderRadius: 10,
+  },
+  amountLabel: {
+    width: '25%',
+    textAlign: 'right',
   },
   noDataContainer: {
     borderRadius: 20,
