@@ -126,7 +126,7 @@ const ExpenseSummary = () => {
       <View style={[styles.card, { backgroundColor: theme.card }]}>
         <View style={styles.cardHeader}>
           <MaterialIcons name="account-balance-wallet" size={24} color={theme.primary} />
-          <Text style={[styles.cardTitle, { fontSize: getFontSize(16), color: theme.subText }]}>Total Balance</Text>
+          <Text style={[styles.cardTitle, { fontSize: getFontSize(16), color: theme.subText }]}>Total Expense</Text>
         </View>
         <Text style={[styles.totalAmount, { fontSize: getFontSize(32), color: theme.text }]}>
           {formatCurrency(totalExpenses)}

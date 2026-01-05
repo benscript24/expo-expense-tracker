@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import React from 'react';
 import { ActivityIndicator, Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import BudgetCard from '../../components/BudgetCard';
 import ExpenseItem from '../../components/ExpenseItem';
 import ExpenseSummary from '../../components/ExpenseSummary';
 import { useExpenses } from '../../context/ExpenseContext';
@@ -68,6 +69,8 @@ export default function DashboardScreen() {
         </View>
 
         <ExpenseSummary />
+
+        <BudgetCard onPress={() => router.push('/settings')} />
 
         <View style={styles.recentExpensesContainer}>
           <View style={styles.sectionHeader}>

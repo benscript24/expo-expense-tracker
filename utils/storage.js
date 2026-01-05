@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const EXPENSES_KEY = 'expense_tracker_expenses';
 const CATEGORIES_KEY = 'expense_tracker_categories';
+const BUDGET_KEY = 'expense_tracker_budget';
 
 // Expense functions
 export const saveExpense = async (expense) => {
@@ -122,6 +123,69 @@ export const deleteCategory = async (categoryId) => {
     return true;
   } catch (error) {
     console.error('Error deleting category:', error);
+    return false;
+  }
+};
+
+// Budget functions
+export const getBudget = async (month) => {
+  try {
+    const budgets = await AsyncStorage.getItem(BUDGET_KEY);
+    if (!budgets) {
+      return null;
+    }
+    const budgetsObj = JSON.parse(budgets);
+    return budgetsObj[month] || null;
+  } catch (error) {
+    console.error('Error getting budget:', error);
+    return null;
+  }
+};
+
+export const getCurrentMonthBudget = async () => {
+  const now = new Date();
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  return await getBudget(month);
+};
+
+export const getAllBudgets = async () => {
+  try {
+    const budgets = await AsyncStorage.getItem(BUDGET_KEY);
+    return budgets ? JSON.parse(budgets) : {};
+  } catch (error) {
+    console.error('Error getting all budgets:', error);
+    return {};
+  }
+};
+
+export const saveBudget = async (amount, month) => {
+  try {
+    const budgets = await getAllBudgets();
+    const now = new Date().toISOString();
+    
+    budgets[month] = {
+      amount: parseFloat(amount),
+      month: month,
+      createdAt: budgets[month]?.createdAt || now,
+      updatedAt: now,
+    };
+    
+    await AsyncStorage.setItem(BUDGET_KEY, JSON.stringify(budgets));
+    return true;
+  } catch (error) {
+    console.error('Error saving budget:', error);
+    return false;
+  }
+};
+
+export const deleteBudget = async (month) => {
+  try {
+    const budgets = await getAllBudgets();
+    delete budgets[month];
+    await AsyncStorage.setItem(BUDGET_KEY, JSON.stringify(budgets));
+    return true;
+  } catch (error) {
+    console.error('Error deleting budget:', error);
     return false;
   }
 }; 

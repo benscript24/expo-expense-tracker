@@ -1,7 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React from 'react';
-import { Alert, Dimensions, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import React, { useState } from 'react';
+import { Alert, Dimensions, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useExpenses } from '../../context/ExpenseContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -16,9 +16,11 @@ const getFontSize = (baseSize: number): number => {
 };
 
 export default function SettingsScreen() {
-  const { expenses } = useExpenses();
+  const { expenses, budget, setMonthlyBudget, removeMonthlyBudget, getCurrentMonthExpenses, getRemainingBudget } = useExpenses();
   const { theme, themeMode, toggleTheme } = useTheme();
   const insets = useSafeAreaInsets();
+  const [budgetModalVisible, setBudgetModalVisible] = useState(false);
+  const [budgetAmount, setBudgetAmount] = useState('');
   
   // Calculate bottom padding to account for tab bar height
   const bottomPadding = 80 + insets.bottom; // Tab bar height + safe area
@@ -67,6 +69,63 @@ export default function SettingsScreen() {
       Alert.alert('Error', 'Failed to export data');
     }
   };
+
+  const openBudgetModal = () => {
+    if (budget) {
+      setBudgetAmount(budget.amount.toString());
+    } else {
+      setBudgetAmount('');
+    }
+    setBudgetModalVisible(true);
+  };
+
+  const handleSaveBudget = async () => {
+    if (!budgetAmount.trim()) {
+      Alert.alert('Error', 'Please enter a budget amount');
+      return;
+    }
+
+    const amount = parseFloat(budgetAmount);
+    if (isNaN(amount) || amount <= 0) {
+      Alert.alert('Error', 'Please enter a valid positive number');
+      return;
+    }
+
+    const success = await setMonthlyBudget(amount);
+    if (success) {
+      setBudgetModalVisible(false);
+      setBudgetAmount('');
+      Alert.alert('Success', 'Budget has been set successfully');
+    } else {
+      Alert.alert('Error', 'Failed to set budget');
+    }
+  };
+
+  const handleDeleteBudget = () => {
+    Alert.alert(
+      'Delete Budget',
+      'Are you sure you want to delete the budget for this month?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            const success = await removeMonthlyBudget();
+            if (success) {
+              Alert.alert('Success', 'Budget has been deleted');
+            } else {
+              Alert.alert('Error', 'Failed to delete budget');
+            }
+          }
+        }
+      ]
+    );
+  };
+
+  const formatCurrency = (amount) => {
+    return '₱' + parseFloat(Math.abs(amount)).toFixed(2);
+  };
   
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['right', 'left', 'top']}>
@@ -103,6 +162,57 @@ export default function SettingsScreen() {
               value={themeMode === 'dark'}
             />
           </View>
+        </View>
+
+        <View style={[styles.section, { backgroundColor: theme.card }]}>
+          <Text style={[styles.sectionTitle, { fontSize: getFontSize(18), color: theme.text }]}>Budget Management</Text>
+          
+          {budget ? (
+            <>
+              <View style={styles.budgetInfo}>
+                <View style={styles.budgetRow}>
+                  <Text style={[styles.budgetLabel, { fontSize: getFontSize(14), color: theme.subText }]}>Monthly Budget</Text>
+                  <Text style={[styles.budgetValue, { fontSize: getFontSize(18), color: theme.text, fontWeight: '600' }]}>
+                    {formatCurrency(budget.amount)}
+                  </Text>
+                </View>
+                <View style={styles.budgetRow}>
+                  <Text style={[styles.budgetLabel, { fontSize: getFontSize(14), color: theme.subText }]}>Spent This Month</Text>
+                  <Text style={[styles.budgetValue, { fontSize: getFontSize(18), color: theme.text }]}>
+                    {formatCurrency(getCurrentMonthExpenses())}
+                  </Text>
+                </View>
+                <View style={styles.budgetRow}>
+                  <Text style={[styles.budgetLabel, { fontSize: getFontSize(14), color: theme.subText }]}>Remaining</Text>
+                  <Text style={[
+                    styles.budgetValue, 
+                    { 
+                      fontSize: getFontSize(18), 
+                      color: getRemainingBudget() >= 0 ? theme.success : theme.danger,
+                      fontWeight: '600'
+                    }
+                  ]}>
+                    {formatCurrency(getRemainingBudget())}
+                  </Text>
+                </View>
+              </View>
+              
+              <TouchableOpacity style={[styles.budgetButton, { backgroundColor: theme.primary }]} onPress={openBudgetModal}>
+                <MaterialIcons name="edit" size={getFontSize(20)} color="white" />
+                <Text style={[styles.budgetButtonText, { fontSize: getFontSize(16) }]}>Edit Budget</Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity style={[styles.budgetButton, styles.deleteBudgetButton, { backgroundColor: theme.danger }]} onPress={handleDeleteBudget}>
+                <MaterialIcons name="delete" size={getFontSize(20)} color="white" />
+                <Text style={[styles.budgetButtonText, { fontSize: getFontSize(16) }]}>Delete Budget</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <TouchableOpacity style={[styles.budgetButton, { backgroundColor: theme.primary }]} onPress={openBudgetModal}>
+              <MaterialIcons name="add" size={getFontSize(20)} color="white" />
+              <Text style={[styles.budgetButtonText, { fontSize: getFontSize(16) }]}>Set Monthly Budget</Text>
+            </TouchableOpacity>
+          )}
         </View>
         
         <View style={[styles.section, { backgroundColor: theme.card }]}>
@@ -151,6 +261,54 @@ export default function SettingsScreen() {
           </View>
         </View>
       </ScrollView>
+
+      {/* Budget Modal */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={budgetModalVisible}
+        onRequestClose={() => setBudgetModalVisible(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalOverlay}
+        >
+          <View style={styles.modalContentContainer}>
+            <View style={[styles.modalContent, { backgroundColor: theme.card }]}>
+              <View style={styles.modalHeader}>
+                <Text style={[styles.modalTitle, { fontSize: getFontSize(20), color: theme.text }]}>
+                  {budget ? 'Edit Budget' : 'Set Monthly Budget'}
+                </Text>
+                <TouchableOpacity onPress={() => setBudgetModalVisible(false)}>
+                  <MaterialIcons name="close" size={24} color={theme.subText} />
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.modalBody}>
+                <Text style={[styles.inputLabel, { fontSize: getFontSize(16), color: theme.text }]}>Budget Amount (₱)</Text>
+                <View style={[styles.inputContainer, { backgroundColor: theme.name === 'dark' ? '#2A2A2A' : '#F9F9F9', borderColor: theme.border }]}>
+                  <MaterialIcons name="attach-money" size={22} color={theme.primary} style={styles.inputIcon} />
+                  <TextInput
+                    style={[styles.input, { fontSize: getFontSize(18), color: theme.text }]}
+                    value={budgetAmount}
+                    onChangeText={setBudgetAmount}
+                    placeholder="0.00"
+                    placeholderTextColor={theme.subText}
+                    keyboardType="decimal-pad"
+                  />
+                </View>
+
+                <TouchableOpacity 
+                  style={[styles.modalSaveButton, { backgroundColor: theme.primary }]}
+                  onPress={handleSaveBudget}
+                >
+                  <Text style={[styles.modalSaveButtonText, { fontSize: getFontSize(16) }]}>Save</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -199,5 +357,99 @@ const styles = StyleSheet.create({
   },
   settingDescription: {
     marginTop: 2,
+  },
+  budgetInfo: {
+    marginBottom: 16,
+  },
+  budgetRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  budgetLabel: {
+  },
+  budgetValue: {
+  },
+  budgetButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    marginTop: 8,
+  },
+  deleteBudgetButton: {
+    marginTop: 8,
+  },
+  budgetButtonText: {
+    color: 'white',
+    fontWeight: '600',
+    marginLeft: 8,
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+  },
+  modalContentContainer: {
+    width: '90%',
+    maxWidth: 400,
+  },
+  modalContent: {
+    borderRadius: 16,
+    padding: 20,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  modalTitle: {
+    fontWeight: 'bold',
+  },
+  modalBody: {
+  },
+  inputLabel: {
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 20,
+  },
+  inputIcon: {
+    marginRight: 10,
+  },
+  input: {
+    flex: 1,
+    paddingVertical: 8,
+  },
+  modalSaveButton: {
+    borderRadius: 10,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  modalSaveButtonText: {
+    color: 'white',
+    fontWeight: '600',
   },
 }); 
